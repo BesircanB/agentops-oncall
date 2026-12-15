@@ -1,0 +1,42 @@
+# secrets — never commit
+.env
+*.env
+.env.*
+secrets/
+*.pem
+*.key
+kubeconfig*
+*.kubeconfig
+
+# terraform (state files contain secrets)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+crash.log
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# node
+node_modules/
+
+# os/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# agent and planning docs — kept local, never pushed (D23)
+AGENTS.md
+CLAUDE.md
+HANDOFF.md
+docs/
+artifacts/

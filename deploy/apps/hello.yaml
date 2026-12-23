@@ -1,0 +1,23 @@
+# A small test app, to see GitOps work. We remove it after step 1.3.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hello
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io # deleting the app also deletes its Pods
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:BesircanB/agentops-oncall.git
+    targetRevision: main
+    path: deploy/hello
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: hello
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

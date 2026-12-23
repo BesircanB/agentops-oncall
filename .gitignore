@@ -35,6 +35,7 @@ Thumbs.db
 .vscode/
 
 # agent and planning docs — kept local, never pushed (D23)
+WORKING_STYLE.md
 AGENTS.md
 CLAUDE.md
 HANDOFF.md

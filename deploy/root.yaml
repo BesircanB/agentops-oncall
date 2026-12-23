@@ -1,0 +1,21 @@
+# The "app of apps": it watches deploy/apps, and every file there is one app.
+# Applied by hand once. After that, adding an app means adding a file to git.
+#   kubectl apply -f deploy/root.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:BesircanB/agentops-oncall.git
+    targetRevision: main
+    path: deploy/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true # a file removed from git is removed from the cluster
+      selfHeal: true # a change made by hand is changed back

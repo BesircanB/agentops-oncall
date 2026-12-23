@@ -1,0 +1,19 @@
+# Argo CD itself: the official install, pinned, with parts we don't need off.
+# Install or upgrade:
+#   kubectl apply -k deploy/argocd --server-side --force-conflicts
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+
+# Saves RAM on our 8 GB server. Set back to 1 if we ever need them.
+replicas:
+  - name: argocd-dex-server # single sign-on
+    count: 0
+  - name: argocd-notifications-controller # chat/email notifications
+    count: 0
+  - name: argocd-applicationset-controller # generates many apps from a template
+    count: 0

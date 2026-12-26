@@ -1,0 +1,37 @@
+# Takes incident jobs from RabbitMQ and writes a diagnosis. It has no
+# Kubernetes account and no OpenRouter key: only the tools and the gateway.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: agent }
+  template:
+    metadata:
+      labels: { app: agent }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: agent
+          # Built by .github/workflows/oncall.yml from oncall/VERSION.
+          image: ghcr.io/besircanb/oncall:0.3.0
+          command: [python, agent.py]
+          envFrom: # made by infra/create-secrets.ps1
+            - secretRef: { name: oncall-queue }
+            - secretRef: { name: oncall-redis }
+          env:
+            - { name: GATEWAY_URL, value: "http://gateway.oncall.svc.cluster.local" }
+            - { name: MCP_URL, value: "http://mcp.oncall.svc.cluster.local/mcp" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }

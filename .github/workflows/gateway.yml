@@ -1,0 +1,44 @@
+name: gateway
+
+# Tests the LLM gateway, then builds its image and pushes it to GHCR.
+# To release a new image: change gateway/VERSION and the image tags in deploy/oncall/.
+on:
+  push:
+    branches: [main]
+    paths: ["gateway/**", ".github/workflows/gateway.yml"]
+  pull_request:
+    paths: ["gateway/**", ".github/workflows/gateway.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install -r requirements-dev.txt && python -m pytest -q
+        working-directory: gateway
+
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GHCR with the built-in token, no extra secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and push, unless this version exists
+        working-directory: gateway
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/besircanb/gateway:$(cat VERSION)"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "$image already exists. Change VERSION to publish a new one."
+            exit 0
+          fi
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker push "$image"

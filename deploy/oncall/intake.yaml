@@ -29,7 +29,7 @@ spec:
       containers:
         - name: intake
           # Built by .github/workflows/oncall.yml from oncall/VERSION.
-          image: ghcr.io/besircanb/oncall:0.2.0
+          image: ghcr.io/besircanb/oncall:0.3.0
           ports:
             - containerPort: 8000
           envFrom:

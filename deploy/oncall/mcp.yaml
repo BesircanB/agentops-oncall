@@ -29,7 +29,7 @@ spec:
       containers:
         - name: mcp
           # Built by .github/workflows/oncall.yml from oncall/VERSION.
-          image: ghcr.io/besircanb/oncall:0.2.0
+          image: ghcr.io/besircanb/oncall:0.3.0
           command: [uvicorn, "tools:app", --host, 0.0.0.0, --port, "8000", --no-access-log]
           ports:
             - containerPort: 8000

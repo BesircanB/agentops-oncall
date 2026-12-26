@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector: { app: gateway }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: gateway
+          # Built by .github/workflows/gateway.yml from gateway/VERSION.
+          image: ghcr.io/besircanb/gateway:0.1.0
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef: { name: openrouter } # made by infra/set-openrouter-key.ps1
+            - secretRef: { name: oncall-redis } # made by infra/create-secrets.ps1
+          env:
+            - name: MODELS # first choice, then the backup
+              value: deepseek/deepseek-v4.1-flash-1214,z-ai/glm-5.3-flash
+            - { name: MONTHLY_BUDGET_USD, value: "2" }
+            - { name: CALLS_PER_MINUTE, value: "30" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 160Mi }

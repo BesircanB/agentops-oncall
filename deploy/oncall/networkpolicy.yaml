@@ -29,3 +29,71 @@ spec:
             matchLabels: { app: agent }
       ports:
         - port: 8000
+---
+# Only the agent may spend money on model calls.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway
+spec:
+  podSelector:
+    matchLabels: { app: gateway }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: agent }
+      ports:
+        - port: 8000
+  egress:
+    - to: # DNS
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: data }
+          podSelector:
+            matchLabels: { app: redis }
+      ports:
+        - port: 6379
+    - to: # OpenRouter: the internet, but nothing inside our own networks
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - port: 443
+---
+# The agent reads untrusted logs, so it can't reach the internet at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent
+spec:
+  podSelector:
+    matchLabels: { app: agent }
+  policyTypes: [Ingress, Egress] # no ingress rules: nobody connects to it
+  egress:
+    - to: # DNS
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [mcp, gateway] }
+      ports:
+        - port: 8000
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: data }
+          podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [rabbitmq, redis] }
+      ports:
+        - port: 5672
+        - port: 6379

@@ -1,0 +1,69 @@
+# Every alert here becomes a job for the on-call agent.
+# The labels say what is broken; the agent has to find out why.
+groups:
+  - name: demo-shop
+    rules:
+      - alert: PodCrashLooping
+        expr: max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{namespace="demo", reason="CrashLoopBackOff"}[3m])) == 1
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.pod }} keeps crashing and restarting"
+
+      - alert: ImagePullFailing
+        expr: max by (namespace, pod, container) (max_over_time(kube_pod_container_status_waiting_reason{namespace="demo", reason=~"ImagePullBackOff|ErrImagePull|InvalidImageName"}[1m])) == 1
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.pod }} can't download its image"
+
+      - alert: ContainerOOMKilled
+        expr: |
+          max by (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{namespace="demo", reason="OOMKilled"}) == 1
+          and
+          sum by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total{namespace="demo"}[10m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.pod }} was killed for using too much memory"
+
+      - alert: DeploymentUnavailable
+        expr: kube_deployment_status_replicas_available{namespace="demo"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.deployment }} has no working Pods"
+
+      - alert: HighErrorRate
+        # Health checks are left out: only what users see counts.
+        expr: |
+          sum by (namespace) (rate(http_requests_total{job="demo-api", route=~"/api/.*", status=~"5.."}[2m]))
+          /
+          sum by (namespace) (rate(http_requests_total{job="demo-api", route=~"/api/.*"}[2m]))
+          > 0.1
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 10% of shop requests fail"
+
+      - alert: HighCPU
+        expr: sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{namespace="demo"}[2m])) > 0.5
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.pod }} uses more than half a CPU core"
+
+  - name: platform
+    rules:
+      - alert: PostgresDown
+        expr: kube_statefulset_status_replicas_ready{namespace="data", statefulset="postgres"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "The database is not running"
+
+      - alert: IncidentJobsFailed
+        expr: rabbitmq_detailed_queue_messages{queue="incidents.dead"} > 0
+        for: 1m
+        labels: { severity: warning, notify: none } # not a job: it would loop
+        annotations:
+          summary: "Some incident jobs failed 3 times and need a look"

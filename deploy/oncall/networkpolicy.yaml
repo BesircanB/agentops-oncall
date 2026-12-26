@@ -1,0 +1,15 @@
+# Only Alertmanager's namespace may create incident jobs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: intake-clients
+spec:
+  podSelector:
+    matchLabels: { app: intake }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - port: 8000

@@ -1,0 +1,18 @@
+# Groups related alerts and hands them to the on-call intake service, which
+# puts them in RabbitMQ. If the intake is down, Alertmanager keeps retrying.
+route:
+  receiver: oncall
+  group_by: [namespace] # one broken app is one incident, even with 3 alerts
+  group_wait: 10s # wait a moment for related alerts
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [notify="none"] # only visible in Grafana and Alertmanager
+      receiver: nobody
+
+receivers:
+  - name: nobody
+  - name: oncall
+    webhook_configs:
+      - url: http://intake.oncall.svc.cluster.local/alerts
+        send_resolved: false

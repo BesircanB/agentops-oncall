@@ -1,0 +1,51 @@
+name: oncall
+
+# Tests the on-call engineer, then builds its image and pushes it to GHCR.
+# To release a new image: change oncall/VERSION and the image tags in deploy/oncall/.
+on:
+  push:
+    branches: [main]
+    paths: ["oncall/**", ".github/workflows/oncall.yml"]
+  pull_request:
+    paths: ["oncall/**", ".github/workflows/oncall.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      rabbitmq: # a real queue for the retry and dead-letter tests
+        image: rabbitmq:4.4.2-alpine
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q check_port_connectivity" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install -r requirements-dev.txt && python -m pytest -q
+        working-directory: oncall
+        env:
+          TEST_AMQP_URL: amqp://guest:guest@localhost:5672/%2F
+
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GHCR with the built-in token, no extra secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and push, unless this version exists
+        working-directory: oncall
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/besircanb/oncall:$(cat VERSION)"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "$image already exists. Change VERSION to publish a new one."
+            exit 0
+          fi
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker push "$image"

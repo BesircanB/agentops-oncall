@@ -1,0 +1,38 @@
+# Metrics (Prometheus), alerts (Alertmanager), logs (Loki + Alloy) and
+# dashboards (Grafana). Small plain manifests instead of the big Helm chart,
+# to save RAM. Nothing here is reachable from the internet; use port-forward.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+
+resources:
+  - prometheus.yaml
+  - kube-state-metrics.yaml
+  - alertmanager.yaml
+  - loki.yaml
+  - alloy.yaml
+  - grafana.yaml
+  - networkpolicy.yaml
+
+# A changed file gives the ConfigMap a new name, which restarts the Pod.
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+      - alerts.yml
+  - name: alertmanager-config
+    files:
+      - alertmanager.yml
+  - name: loki-config
+    files:
+      - loki.yml
+  - name: alloy-config
+    files:
+      - config.alloy
+  - name: grafana-provisioning
+    files:
+      - datasources.yml
+      - dashboards.yml
+  - name: grafana-dashboards
+    files:
+      - dashboards/oncall.json

@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp
+spec:
+  selector: { app: mcp }
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp }
+  template:
+    metadata:
+      labels: { app: mcp }
+    spec:
+      serviceAccountName: mcp # read-only, see mcp-rbac.yaml
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp
+          # Built by .github/workflows/oncall.yml from oncall/VERSION.
+          image: ghcr.io/besircanb/oncall:0.2.0
+          command: [uvicorn, "tools:app", --host, 0.0.0.0, --port, "8000", --no-access-log]
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            tcpSocket: { port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            tcpSocket: { port: 8000 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 192Mi }

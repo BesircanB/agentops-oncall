@@ -1,7 +1,10 @@
+# No "namespace:" here, because it would also move the Roles for the demo and
+# data namespaces. Everything else lands in "oncall" (see deploy/apps/oncall.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: oncall
 
 resources:
   - intake.yaml
+  - mcp-rbac.yaml
+  - mcp.yaml
   - networkpolicy.yaml

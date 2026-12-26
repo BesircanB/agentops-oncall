@@ -13,3 +13,19 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: monitoring }
       ports:
         - port: 8000
+---
+# Only the agent may use the tools.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-clients
+spec:
+  podSelector:
+    matchLabels: { app: mcp }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: agent }
+      ports:
+        - port: 8000

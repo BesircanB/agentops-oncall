@@ -1,0 +1,50 @@
+# What the agent's tools may see: Pods, events and deploys of the shop and its
+# database. Only get and list. No Secrets, no ConfigMaps, no other namespaces.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oncall-read
+  namespace: demo
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oncall-read
+  namespace: demo
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-read }
+subjects:
+  - { kind: ServiceAccount, name: mcp, namespace: oncall }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oncall-read
+  namespace: data
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oncall-read
+  namespace: data
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-read }
+subjects:
+  - { kind: ServiceAccount, name: mcp, namespace: oncall }

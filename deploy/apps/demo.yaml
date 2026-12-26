@@ -15,4 +15,6 @@ spec:
   syncPolicy:
     automated:
       prune: true
-      selfHeal: true
+      # Off for this app only: we break it by hand for the demo, and the on-call
+      # agent repairs it. A new commit still brings it back to what is in git.
+      selfHeal: false

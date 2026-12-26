@@ -35,12 +35,17 @@ class FakeModel:
         return {"role": "assistant", "content": None, "tool_calls": calls}
 
 
-def investigate(model):
+def investigate(model, firing=("DeploymentUnavailable",)):
+    firing = list(firing)
     server = MCPServer("fake")
 
     @server.tool()
     def get_pods(namespace: str) -> str:
         return "api-1 ImagePullBackOff"
+
+    @server.tool()
+    def query_metrics(promql: str) -> list[str]:
+        return firing
 
     return asyncio.run(agent.run(JOB, server, model))
 
@@ -90,3 +95,9 @@ def test_endless_looking_stops():
         investigate(model)
     assert len(model.choices) == agent.MAX_STEPS
     assert model.choices[-1]["function"]["name"] == "submit_diagnosis"  # forced at the end
+
+
+def test_an_incident_that_is_over_is_skipped():
+    model = FakeModel(LOOK)
+    assert investigate(model, firing=[]) is None
+    assert model.choices == []  # no money spent

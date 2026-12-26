@@ -1,0 +1,36 @@
+# Sends each diagnosis to Telegram and runs the fix after approval. This is the
+# only part of the on-call engineer that can change something in the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bot
+spec:
+  replicas: 1
+  strategy: { type: Recreate } # Telegram allows one listener per bot
+  selector:
+    matchLabels: { app: bot }
+  template:
+    metadata:
+      labels: { app: bot }
+    spec:
+      serviceAccountName: bot # may restart, roll back and scale, see bot-rbac.yaml
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bot
+          # Built by .github/workflows/oncall.yml from oncall/VERSION.
+          image: ghcr.io/besircanb/oncall:0.4.0
+          command: [python, bot.py]
+          envFrom:
+            - secretRef: { name: telegram } # made by infra/set-telegram.ps1
+            - secretRef: { name: oncall-queue }
+            - secretRef: { name: oncall-redis }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 160Mi }

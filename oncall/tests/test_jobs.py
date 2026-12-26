@@ -11,10 +11,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_AMQP_URL is not set")
 
 
 @pytest.fixture
-def connection(monkeypatch):
-    # Own queue names, so a test can never touch real incidents.
-    monkeypatch.setattr(jobs, "QUEUE", "test")
-    monkeypatch.setattr(jobs, "DEAD", "test.dead")
+def connection():
     c = jobs.connect(URL)
     yield c
     ch = c.channel()
@@ -28,22 +25,22 @@ def waiting(connection, queue):
 
 
 def test_job_is_delivered_and_removed(connection):
-    jobs.publish(URL, {"id": "a"})
+    jobs.publish(URL, "test", {"id": "a"})
     seen = []
-    jobs.work(connection, seen.append, limit=1)
+    jobs.work(connection, "test", seen.append, limit=1)
     assert seen == [{"id": "a"}]
     assert waiting(connection, "test") == 0
 
 
 def test_job_moves_to_dead_letter_queue_after_three_attempts(connection):
-    jobs.publish(URL, {"id": "bad"})
+    jobs.publish(URL, "test", {"id": "bad"})
     seen = []
 
     def fail(job):
         seen.append(job["id"])
         raise RuntimeError("no luck")
 
-    jobs.work(connection, fail, retry_delay=0, limit=3)
+    jobs.work(connection, "test", fail, retry_delay=0, limit=3)
     connection.sleep(1)  # dead-lettering happens in the background
     assert seen == ["bad"] * 3
     assert waiting(connection, "test") == 0

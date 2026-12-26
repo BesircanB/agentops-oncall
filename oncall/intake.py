@@ -5,6 +5,7 @@ import logging
 import os
 
 import pika.exceptions
+import redis
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -15,6 +16,7 @@ logging.getLogger("pika").setLevel(logging.WARNING)
 log = logging.getLogger("oncall.intake")
 
 MAX_ALERTS = 20  # enough evidence for one incident
+OPEN_SECONDS = 30 * 60  # as long as an approval in Telegram stays valid
 
 
 class Alert(BaseModel):
@@ -52,6 +54,16 @@ def to_job(hook: Webhook) -> dict | None:
     }
 
 
+def store():
+    return redis.from_url(os.environ["REDIS_URL"], socket_timeout=3)
+
+
+def claim(job: dict) -> bool:
+    """One broken app raises several alerts, and they repeat. Redis lets only the
+    first one through; the others would give you the same diagnosis again."""
+    return bool(store().set(f"open:{job['namespace']}", job["id"], nx=True, ex=OPEN_SECONDS))
+
+
 @app.get("/healthz")
 def healthz():
     return {"status": "ok"}
@@ -63,8 +75,15 @@ def alerts(hook: Webhook):
     if job is None:
         return {"queued": None}
     try:
-        jobs.publish(os.environ["AMQP_URL"], job)
-    except (pika.exceptions.AMQPError, OSError) as e:
+        if not claim(job):
+            log.info("skipped %s: %s already has an open incident", job["id"], job["namespace"])
+            return {"queued": None}
+        try:
+            jobs.publish(os.environ["AMQP_URL"], jobs.INCIDENTS, job)
+        except Exception:
+            store().delete(f"open:{job['namespace']}")  # so that the retry gets through
+            raise
+    except (pika.exceptions.AMQPError, redis.RedisError, OSError) as e:
         log.error("can't queue %s: %r", job["id"], e)
         # An error answer makes Alertmanager send it again later.
         raise HTTPException(503, "queue unavailable")

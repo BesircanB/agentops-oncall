@@ -62,8 +62,8 @@ groups:
           summary: "The database is not running"
 
       - alert: IncidentJobsFailed
-        expr: rabbitmq_detailed_queue_messages{queue="incidents.dead"} > 0
+        expr: rabbitmq_detailed_queue_messages{queue=~".+[.]dead"} > 0
         for: 1m
         labels: { severity: warning, notify: none } # not a job: it would loop
         annotations:
-          summary: "Some incident jobs failed 3 times and need a look"
+          summary: "Some on-call jobs failed 3 times and need a look"

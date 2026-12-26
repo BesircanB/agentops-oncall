@@ -29,11 +29,12 @@ spec:
       containers:
         - name: intake
           # Built by .github/workflows/oncall.yml from oncall/VERSION.
-          image: ghcr.io/besircanb/oncall:0.3.0
+          image: ghcr.io/besircanb/oncall:0.4.0
           ports:
             - containerPort: 8000
           envFrom:
-            - secretRef: { name: oncall-queue } # made by infra/create-secrets.ps1
+            - secretRef: { name: oncall-queue } # both made by infra/create-secrets.ps1
+            - secretRef: { name: oncall-redis }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

@@ -1,7 +1,9 @@
-"""The incident queue in RabbitMQ.
+"""The job queues in RabbitMQ.
 
-    incidents       work for the on-call agent
-    incidents.dead  jobs that failed 3 times, kept for a human to look at
+    incidents   alerts, for the on-call agent
+    diagnoses   results of the agent, for the Telegram bot
+
+Each has a second queue, such as incidents.dead, for jobs that failed 3 times.
 """
 
 import json
@@ -12,8 +14,8 @@ import pika
 
 log = logging.getLogger("oncall.jobs")
 
-QUEUE = "incidents"
-DEAD = "incidents.dead"
+INCIDENTS = "incidents"
+DIAGNOSES = "diagnoses"
 MAX_ATTEMPTS = 3
 
 
@@ -23,36 +25,36 @@ def connect(url: str) -> pika.BlockingConnection:
     return pika.BlockingConnection(params)
 
 
-def declare(channel) -> None:
-    """Create the queues. Does nothing if they already exist."""
-    channel.queue_declare(DEAD, durable=True, arguments={"x-queue-type": "quorum"})
+def declare(channel, queue: str) -> None:
+    """Create the queue and its dead-letter queue. Does nothing if they exist."""
+    channel.queue_declare(f"{queue}.dead", durable=True, arguments={"x-queue-type": "quorum"})
     channel.queue_declare(
-        QUEUE,
+        queue,
         durable=True,
         arguments={
             "x-queue-type": "quorum",
             "x-dead-letter-exchange": "",  # the default exchange routes by queue name
-            "x-dead-letter-routing-key": DEAD,
+            "x-dead-letter-routing-key": f"{queue}.dead",
         },
     )
 
 
-def publish(url: str, job: dict, attempt: int = 1) -> None:
+def publish(url: str, queue: str, job: dict) -> None:
     """Returns only after RabbitMQ has stored the job; raises if it can't."""
     connection = connect(url)
     try:
         channel = connection.channel()
-        declare(channel)
+        declare(channel, queue)
         channel.confirm_delivery()
-        _send(channel, json.dumps(job).encode(), attempt)
+        _send(channel, queue, json.dumps(job).encode(), attempt=1)
     finally:
         connection.close()
 
 
-def _send(channel, body: bytes, attempt: int) -> None:
+def _send(channel, queue: str, body: bytes, attempt: int) -> None:
     channel.basic_publish(
         "",
-        QUEUE,
+        queue,
         body,
         pika.BasicProperties(
             content_type="application/json",
@@ -63,7 +65,7 @@ def _send(channel, body: bytes, attempt: int) -> None:
     )
 
 
-def work(connection, handler, retry_delay: float = 10, limit: int | None = None) -> None:
+def work(connection, queue: str, handler, retry_delay: float = 10, limit: int | None = None) -> None:
     """Handle jobs one at a time, forever (or `limit` deliveries, for tests).
 
     A job is removed only after handler(job) returns. If it raises, the job is
@@ -71,22 +73,22 @@ def work(connection, handler, retry_delay: float = 10, limit: int | None = None)
     this process dies halfway, RabbitMQ gives the job to the next worker.
     """
     channel = connection.channel()
-    declare(channel)
+    declare(channel, queue)
     channel.confirm_delivery()
     channel.basic_qos(prefetch_count=1)
     done = 0
-    for method, properties, body in channel.consume(QUEUE):
+    for method, properties, body in channel.consume(queue):
         attempt = (properties.headers or {}).get("attempt", 1)
         error = _run(connection, handler, body)
         if error is None:
             channel.basic_ack(method.delivery_tag)
         elif attempt >= MAX_ATTEMPTS:
-            log.error("job failed %s times, moving it to %s: %r", attempt, DEAD, error)
+            log.error("job failed %s times, moving it to %s.dead: %r", attempt, queue, error)
             channel.basic_reject(method.delivery_tag, requeue=False)
         else:
             log.warning("job failed (attempt %s), trying again: %r", attempt, error)
             connection.sleep(retry_delay)
-            _send(channel, body, attempt + 1)  # stored first, so it can't get lost
+            _send(channel, queue, body, attempt + 1)  # stored first, so it can't get lost
             channel.basic_ack(method.delivery_tag)
         done += 1
         if done == limit:

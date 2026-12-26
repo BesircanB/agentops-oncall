@@ -5,6 +5,8 @@ kind: Kustomization
 
 resources:
   - agent.yaml
+  - bot-rbac.yaml
+  - bot.yaml
   - gateway.yaml
   - intake.yaml
   - mcp-rbac.yaml

@@ -20,7 +20,7 @@ spec:
       containers:
         - name: agent
           # Built by .github/workflows/oncall.yml from oncall/VERSION.
-          image: ghcr.io/besircanb/oncall:0.3.0
+          image: ghcr.io/besircanb/oncall:0.4.0
           command: [python, agent.py]
           envFrom: # made by infra/create-secrets.ps1
             - secretRef: { name: oncall-queue }

@@ -5,7 +5,7 @@ route:
   group_by: [namespace] # one broken app is one incident, even with 3 alerts
   group_wait: 10s # wait a moment for related alerts
   group_interval: 1m
-  repeat_interval: 4h
+  repeat_interval: 5m # safe: the intake skips an incident that is already open
   routes:
     - matchers: [notify="none"] # only visible in Grafana and Alertmanager
       receiver: nobody

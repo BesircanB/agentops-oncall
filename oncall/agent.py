@@ -121,10 +121,20 @@ async def investigate(job: dict, tools: Client, llm: Gateway) -> dict:
     raise RuntimeError(f"no diagnosis after {MAX_STEPS} steps")
 
 
-async def run(job: dict, tools_at, llm: Gateway) -> dict:
+async def still_firing(job: dict, tools: Client) -> bool:
+    """Jobs can wait in the queue, for example overnight. Skip what is already over."""
+    query = f'ALERTS{{alertstate="firing", namespace="{job["namespace"]}"}}'
+    result = await tools.call_tool("query_metrics", {"promql": query})
+    firing = (result.structured_content or {}).get("result")
+    return result.is_error or firing != []  # when in doubt, investigate
+
+
+async def run(job: dict, tools_at, llm: Gateway) -> dict | None:
     error = None
     async with Client(tools_at) as tools:
         try:
+            if not await still_firing(job, tools):
+                return None
             return await investigate(job, tools, llm)
         except Exception as e:
             error = e  # raised below: the client would wrap it in an ExceptionGroup
@@ -134,7 +144,12 @@ async def run(job: dict, tools_at, llm: Gateway) -> dict:
 def handle(job: dict) -> None:
     result = asyncio.run(run(job, os.environ["MCP_URL"], Gateway(os.environ["GATEWAY_URL"])))
     store = redis.from_url(os.environ["REDIS_URL"], socket_timeout=5)
+    if result is None:
+        store.delete(f"open:{job['namespace']}")
+        log.info("%s is already over, nothing to do", job["id"])
+        return
     store.set(f"diagnosis:{job['id']}", json.dumps(result), ex=KEEP_SECONDS)
+    jobs.publish(os.environ["AMQP_URL"], jobs.DIAGNOSES, result)
     d = result["diagnosis"]
     log.info("%s done in %ss for $%s: %s -> %s", job["id"], result["seconds"], result["cost_usd"], d["root_cause"], d["action"])
 
@@ -146,7 +161,7 @@ def main() -> None:
     # If RabbitMQ goes away this raises, and Kubernetes starts the Pod again.
     connection = jobs.connect(os.environ["AMQP_URL"])
     log.info("waiting for incidents")
-    jobs.work(connection, handle)
+    jobs.work(connection, jobs.INCIDENTS, handle)
 
 
 if __name__ == "__main__":

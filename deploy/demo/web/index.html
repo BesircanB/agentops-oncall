@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo shop</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #1c2430; }
+  h1 { margin-bottom: 0; }
+  .sub { color: #5b6675; margin-top: 4px; }
+  #status { padding: 10px 14px; border-radius: 6px; margin: 20px 0; background: #e9edf2; }
+  #status.ok { background: #dcf3e4; color: #14532d; }
+  #status.bad { background: #fde2e1; color: #7f1d1d; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #dfe4ea; }
+  button { font: inherit; padding: 6px 16px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Demo shop</h1>
+<p class="sub">The app we break on purpose.</p>
+<div id="status" role="status">Loading…</div>
+<h2>Products</h2>
+<div id="products"></div>
+<h2>Latest orders</h2>
+<div id="orders"></div>
+<script>
+const $ = id => document.getElementById(id);
+
+function row(text, button) {
+  const div = document.createElement("div");
+  div.className = "row";
+  const span = document.createElement("span");
+  span.textContent = text;
+  div.append(span);
+  if (button) div.append(button);
+  return div;
+}
+
+function show(ok, text) {
+  $("status").className = ok ? "ok" : "bad";
+  $("status").textContent = text;
+}
+
+async function call(path, options) {
+  const r = await fetch(path, options);
+  if (!r.ok) throw new Error("the API answered " + r.status);
+  return r.json();
+}
+
+async function refresh() {
+  try {
+    const [products, orders] = await Promise.all([call("/api/products"), call("/api/orders")]);
+    $("products").replaceChildren(...products.map(p => {
+      const b = document.createElement("button");
+      b.textContent = "Order";
+      b.setAttribute("aria-label", "Order " + p.name);
+      b.onclick = () => order(p.id);
+      return row(`${p.name}: $${(p.price_cents / 100).toFixed(2)}`, b);
+    }));
+    $("orders").replaceChildren(...(orders.length
+      ? orders.map(o => row(`#${o.id} ${o.quantity} × ${o.product}, ${new Date(o.created_at).toLocaleTimeString()}`))
+      : [row("No orders yet")]));
+    show(true, "The shop is working");
+  } catch (e) {
+    show(false, "The shop is down: " + e.message);
+  }
+}
+
+async function order(id) {
+  try {
+    await call("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ product_id: id, quantity: 1 }),
+    });
+  } catch (e) {
+    show(false, "Order failed: " + e.message);
+    return;
+  }
+  refresh();
+}
+
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

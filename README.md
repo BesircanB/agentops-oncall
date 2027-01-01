@@ -6,6 +6,14 @@ Final-year project by Beşir Can Barutçu, Software Engineering, Fırat Universi
 
 > **Status (December 2026):** the MVP works end to end on a real server: alert, diagnosis, approval, fix. See [What is next](#what-is-next) for the parts that are not built yet.
 
+## Demo video
+
+A bad release breaks the shop, the agent finds the cause, and a person approves the fix. The waiting time is cut.
+
+![Demo: the shop breaks, the diagnosis arrives in Telegram, a person approves it, and the shop works again](media/demo.gif)
+
+[Watch it with sound (Turkish, 44 seconds)](media/demo.mp4)
+
 ## How it works
 
 ```

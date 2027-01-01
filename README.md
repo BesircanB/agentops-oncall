@@ -1,25 +1,86 @@
-# AI On-Call Engineer + AgentOps lite
+# AI On-Call Engineer
 
-Two connected systems on one Kubernetes cluster:
+When an app on Kubernetes breaks, an AI agent looks for the cause with read-only tools and sends its diagnosis to Telegram, with evidence and a suggested fix. Nothing changes until a person approves it there.
 
-- **AI on-call engineer** — when an alert fires, an AI agent investigates the cluster with read-only tools, explains the root cause with evidence, and proposes a fix. A human approves it in Telegram; only allowlisted actions can run.
-- **AgentOps lite** — runs coding agents as isolated Kubernetes Jobs (plan → build → review), with structured handoffs, automatic "where were we" state cards and failover when a provider hits its limit.
+Final-year project by Beşir Can Barutçu, Software Engineering, Fırat University.
 
-When a fix needs a code change, the on-call engineer hands it to AgentOps, which opens a **pull request** for a human to review.
+> **Status (December 2026):** the MVP works end to end on a real server: alert, diagnosis, approval, fix. See [What is next](#what-is-next) for the parts that are not built yet.
 
-> Status: planning done, build starting. Final-year project by Beşir (Fırat University).
+## How it works
 
-## Why this project
+```
+Demo shop breaks
+      │
+Prometheus + Alertmanager ──► intake ──► RabbitMQ ──► AI agent ──► RabbitMQ ──► Telegram bot
+      notice the problem                               │     │                      │
+                                       read-only tools ┘     └ LLM gateway          │ a person approves
+                                  (Pods, events, deploys,       └ OpenRouter        ▼
+                                       logs, metrics)                        restart / rollback / scale
+```
 
-- **AI engineering:** agent loop, tool calling, MCP, context engineering, evals, guardrails, multi-agent handoffs.
-- **Cloud engineering:** Terraform, k3s, Argo CD, Prometheus/Loki/Grafana, OpenTelemetry, RabbitMQ, network policies.
-- **Security:** least privilege, prompt-injection red teaming (OWASP agentic Top 10), supply-chain choices, CVE scanning.
+1. **Alert.** Prometheus notices the problem. Related alerts become one incident.
+2. **Queue.** The incident waits in RabbitMQ. A failed job is tried 3 times, then kept in a separate queue.
+3. **Diagnosis.** The agent investigates with five read-only tools and hands in a cause, evidence, a confidence level and an action.
+4. **Approval.** The Telegram bot shows the diagnosis with Approve and Reject buttons.
+5. **Fix.** The bot runs the approved action and checks that the app is healthy again.
 
-## Headline results (filled in during the build)
+## Results so far
 
-| Metric | Result |
+One real run on 26 December 2026, with a bad release of the demo shop:
+
+| Measure | Result |
 |---|---|
-| Correct diagnoses on injected failures | _TBD_ |
-| Median time to diagnosis | _TBD_ |
-| Cost per incident (cheap vs. frontier model) | _TBD_ |
-| Prompt-injection attacks blocked (before / after defenses) | _TBD_ |
+| Release breaks the shop → diagnosis in Telegram | 68 s |
+| Time the AI needed for the diagnosis | 5.9 s |
+| Approval → shop healthy again | 9 s |
+| Cost of the model calls | about $0.001 |
+
+Both models (DeepSeek V4.1 Flash and the backup, GLM 5.3 Flash) were right in 10 of 10 test runs. That covers only two easy failures, so it is not a benchmark yet.
+
+## Safety
+
+- The agent can only read. Its tools use a Kubernetes account with no write access and no access to Secrets, and the agent itself cannot reach the internet.
+- Only the bot can change something, and it has no AI in it. It runs only restart, rollback and scale, on a fixed list of targets.
+- Only one Telegram chat can approve, once per incident, within 30 minutes.
+- Every model call goes through our own gateway. It masks known secret formats, uses only providers that do not store data, and stops at $2 per month.
+- Logs are treated as data, never as instructions.
+
+## Folders
+
+| Path | What is in it |
+|---|---|
+| `oncall/` | Alert intake, agent, read-only tools, Telegram bot, fixes |
+| `gateway/` | LLM gateway: budget, rate limit, secret masking, backup model |
+| `demo/api/` | The demo shop API that we break on purpose |
+| `deploy/` | Kubernetes manifests, deployed by Argo CD |
+| `infra/` | Terraform for the Azure server, setup and demo scripts |
+| `agentops/`, `redteam/` | Planned, still empty |
+
+## Tests
+
+```
+cd oncall        # or gateway, or demo/api
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Two queue tests in `oncall` need a real RabbitMQ (`TEST_AMQP_URL`). They are skipped without it and run in GitHub Actions.
+
+## Demo
+
+Needs `kubectl` access to the server, plus Azure CLI (signed in) and Terraform for `start.ps1`.
+
+```
+.\infra\start.ps1        # start the server
+.\infra\demo-reset.ps1   # healthy shop; then wait two minutes
+.\infra\demo-break.ps1   # roll out a broken version
+```
+
+The diagnosis arrives in Telegram about a minute later.
+
+## What is next
+
+- Image and cluster scanning (Trivy, kube-bench), traces of every model and tool call, spending alerts
+- A real evaluation: 8 failure types, accuracy, time and cost
+- Prompt-injection tests based on the OWASP Top 10 for agentic applications
+- **AgentOps lite:** when a fix needs a code change, coding agents prepare a pull request for a person to review
